@@ -1,0 +1,13 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { bowl, toCome, heading, play, over, FLIGHT, BALL, BAT, LATE } from '../src/swing.js';
+const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) <= e, `${a} is not ${b}`);
+test('the ball leaves the hand and arrives where it should', () => { for (const swing of [-0.6, 0.1, 0.5]) for (const line of [-0.2, 0, 0.3]) { const b = bowl({ swing, line }); near(b.at(0).x, 0.35); near(b.at(0).y, FLIGHT); near(b.at(b.T).x, line); near(b.at(b.T).y, 0); near(b.bent(b.T), swing); } });
+test('it pitches where it was asked to, and never goes underground', () => { const b = bowl({ full: 3 }); near(b.at(b.hop).y, 3); near(b.at(b.hop).z, BALL / 2, 1e-9); for (let t = 0; t <= b.T + 0.05; t += 0.001) assert.ok(b.at(t).z >= BALL / 2 - 1e-9); });
+test('at 130 km/h it is there in under half a second', () => { const b = bowl({ speed: 130 }); near(b.T, 0.4708, 1e-3); });
+test('a steady push bends the path as time squared', () => { const b = bowl({}); near(b.bent(b.hop / 2) * 4, b.bent(b.hop)); });
+test('most of the swing comes after the last moment to change your mind', () => { near(toCome(bowl({ speed: 130, full: 2.5 })), 0.66, 0.02); let last = 0; for (let speed = 90; speed <= 150; speed += 10) { const f = toCome(bowl({ speed })); assert.ok(f > last && f > 0.45 && f < 1); last = f; } });
+test('it depends on the clock and not on how much it swings', () => { near(toCome(bowl({ swing: 0.1 })), toCome(bowl({ swing: -0.7 }))); });
+test('nothing kinks in the air: no late jump, just a curve', () => { const b = bowl({}), e = 0.001; for (let t = e; t < b.T - e; t += e) assert.ok(Math.abs(b.at(t + e).x - 2 * b.at(t).x + b.at(t - e).x) <= Math.abs(b.a) * e * e * 1.001); });
+test('following the ball in a straight line misses', () => { const b = bowl({ swing: 0.4, line: 0 }), guess = heading(b, b.T - LATE), r = play(b, guess); assert.ok(Math.abs(r.off) > 0.05, r.off); assert.notEqual(r.how, 'middle'); });
+test('bat and ball', () => { const b = bowl({ line: 0 }); assert.equal(play(b, 0).how, 'middle'); assert.equal(play(b, 0.07).how, 'edge'); assert.equal(play(b, 0.3).how, 'bowled'); assert.equal(play(bowl({ line: 0.5 }), 0).how, 'missed'); near(play(b, 0.3).gap, 0.3 - BAT / 2 - BALL / 2); });
+test('an over has six balls and swings both ways', () => { for (let k = 0; k < 200; k++) { const o = over({ speed: 130, swing: 0.4 }); assert.equal(o.length, 6); assert.ok(o.some((b) => b.swing > 0) && o.some((b) => b.swing < 0)); for (const b of o) assert.ok(Math.abs(b.line) <= 0.22 && Math.abs(b.swing) <= 0.5 && b.T > LATE); } });
